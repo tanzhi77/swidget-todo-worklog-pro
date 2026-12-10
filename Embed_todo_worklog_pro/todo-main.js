@@ -79,6 +79,10 @@
     menuTrigger = null;
   }
 
+  function taskBranchName(title) {
+    return title.match(/^\s*(\w[\w.-]*(?:\/[\w-][\w.-]*)+)(?=\s|$)/)?.[1] || "";
+  }
+
   function openTaskMenu(id) {
     const task = controller.state.tasks.find((item) => item.id === id);
     const trigger = Array.from(dom.itemList.querySelectorAll('[data-action="more-task"]')).find((button) => button.dataset.id === id);
@@ -89,6 +93,7 @@
     menuTrigger = trigger;
     const options = task.status === "completed" ? [["archive-task", "归档", "archive"]]
       : task.status === "archived" ? [["restore-task", "恢复到已完成", "restore"]] : [];
+    if (taskBranchName(task.title)) options.unshift(["copy-task-branch", "复制分支名", "copy"]);
     options.push(["delete-task", "删除", "trash"]);
     taskMenu.innerHTML = options.map(([action, label, symbol]) =>
       '<button type="button" role="menuitem" class="task-menu-item' + (action === "delete-task" ? ' danger-text-button' : '') + '" data-action="' + action + '" data-id="' + escapeHtml(id) + '">' + icon(symbol) + escapeHtml(label) + '</button>').join("");
@@ -503,10 +508,13 @@
     }
 
     const task = controller.state.tasks.find((item) => item.id === id);
-    if (action === "copy-task-title" && task) {
+    if (task && (action === "copy-task-title" || action === "copy-task-branch")) {
+      const branch = action === "copy-task-branch";
+      const text = branch ? taskBranchName(task.title) : task.title;
+      if (!text) return;
       const active = document.activeElement;
       const field = document.createElement("textarea");
-      field.value = task.title;
+      field.value = text;
       field.readOnly = true;
       field.tabIndex = -1;
       field.style.cssText = "position:fixed;left:-10000px;top:0;width:1px;height:1px;";
@@ -523,11 +531,12 @@
       }
       if (!copied && navigator.clipboard?.writeText) {
         try {
-          await navigator.clipboard.writeText(task.title);
+          await navigator.clipboard.writeText(text);
           copied = true;
         } catch (_error) { copied = false; }
       }
-      showToast(copied ? "已复制待办标题" : "复制失败，请手动复制标题");
+      const label = branch ? "分支名" : "待办标题";
+      showToast(copied ? `已复制${label}` : `复制失败，请手动复制${label}`);
       return;
     }
     if (action === "toggle-task" && task) {

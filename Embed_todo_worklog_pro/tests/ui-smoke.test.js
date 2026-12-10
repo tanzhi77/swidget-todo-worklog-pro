@@ -308,22 +308,30 @@ async function checkCalendarLayout(calendar, width, height) {
     await fallbackPage.waitForURL(/todo\.html$/);
     await fallbackPage.waitForFunction(() => window.__todoAppReady === true);
     await fallbackPage.setViewportSize({ width: 720, height: 520 });
-    await fallbackPage.evaluate(async () => {
+    const branchTitle = 'feature/1504314 排序第一项 & <测试> "标题"';
+    await fallbackPage.evaluate(async (branchTitle) => {
       const T = window.TodoPro;
       await window.__todoController.update((state) => {
         state.settings.sortMode = "manual";
-        state.tasks = ['排序第一项 & <测试> "标题"', "排序第二项"].map((title, index) => T.createTask({title, dueDate: T.localDateKey()}, index));
+        state.tasks = [branchTitle, "排序第二项"].map((title, index) => T.createTask({title, dueDate: T.localDateKey()}, index));
         state.workItems = Array.from({length: 10}, (_, index) => T.createManualWorkItem({
           title: "工作记录" + index + "：长标题换行后仍可完整阅读并使用日期格剩余空间",
           workDate: T.localDateKey(),
         }));
       });
-    });
+    }, branchTitle);
     await fallbackPage.locator('[data-view="today"]').click();
     await fallbackContext.grantPermissions(["clipboard-read", "clipboard-write"]);
     const revisionBeforeCopy = await fallbackPage.evaluate(() => window.__todoController.state.revision);
     await fallbackPage.locator('[data-action="copy-task-title"]').first().click();
-    assert.equal(await fallbackPage.evaluate(() => navigator.clipboard.readText()), '排序第一项 & <测试> "标题"');
+    assert.equal(await fallbackPage.evaluate(() => navigator.clipboard.readText()), branchTitle);
+    await fallbackPage.locator('[data-action="more-task"]').first().click();
+    const copyBranch = fallbackPage.getByRole("menuitem", { name: "复制分支名", exact: true });
+    await copyBranch.click();
+    assert.equal(await fallbackPage.evaluate(() => navigator.clipboard.readText()), "feature/1504314");
+    await fallbackPage.locator('[data-action="more-task"]').last().click();
+    assert.equal(await copyBranch.count(), 0);
+    await fallbackPage.keyboard.press("Escape");
     assert.equal(await fallbackPage.evaluate(() => window.__todoController.state.revision), revisionBeforeCopy);
     assert.equal(await fallbackPage.locator("#editorBackdrop").isVisible(), false);
     assert.equal(await fallbackPage.locator(".task-card .item-actions button").first().locator("..").locator("button").count(), 3);
